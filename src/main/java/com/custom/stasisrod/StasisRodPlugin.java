@@ -469,7 +469,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
             } else {
                 for (Entity nearby : loc.getChunk().getEntities()) {
                     if (nearby instanceof ArmorStand && nearby.getPersistentDataContainer().has(standKey, PersistentDataType.BYTE)) {
-                        if (nearby.getLocation().distanceSquared(loc) < 1.5) nearby.remove();
+                        if (Math.min(nearby.getLocation().distanceSquared(loc), 1.5) != 1.5) nearby.remove();
                     }
                 }
             }
