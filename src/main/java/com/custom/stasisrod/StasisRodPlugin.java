@@ -21,18 +21,19 @@ import org.bukkit.entity.ArmorStand;
 import org.bukkit.entity.Arrow;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.FishHook;
+import org.bukkit.entity.LivingEntity;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
@@ -58,7 +59,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
     private File dataFile;
     private YamlConfiguration dataConfig;
-
     private final Map<UUID, StasisData> activeStasis = new HashMap<>();
 
     private record StasisData(UUID standUuid, Location location) {}
@@ -85,7 +85,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
     public void onDisable() {
         saveData();
     }
-
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
@@ -132,6 +131,9 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                     Component.text("Made by Arcog", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false)
             ));
+            if (meta instanceof Damageable damageable) {
+                damageable.setDamage(Material.FISHING_ROD.getMaxDurability() - 1);
+            }
             meta.getPersistentDataContainer().set(cannonRodKey, PersistentDataType.BYTE, (byte) 1);
             cannonRod.setItemMeta(meta);
 
@@ -144,9 +146,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
     }
 
     private UUID getStasisRodId(ItemStack item) {
-        if (item == null || item.getType() != Material.FISHING_ROD || !item.hasItemMeta()) {
-            return null;
-        }
+        if (item == null || item.getType() != Material.FISHING_ROD || !item.hasItemMeta()) return null;
         String raw = item.getItemMeta().getPersistentDataContainer().get(rodIdKey, PersistentDataType.STRING);
         if (raw == null) return null;
         try {
@@ -157,9 +157,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
     }
 
     private boolean isArrowCannonRod(ItemStack item) {
-        if (item == null || item.getType() != Material.FISHING_ROD || !item.hasItemMeta()) {
-            return false;
-        }
+        if (item == null || item.getType() != Material.FISHING_ROD || !item.hasItemMeta()) return false;
         return item.getItemMeta().getPersistentDataContainer().has(cannonRodKey, PersistentDataType.BYTE);
     }
 
@@ -181,23 +179,18 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
         ItemStack rod = player.getInventory().getItem(slot);
 
-        // 1. Handle Single-Use Arrow Cannon Rod (breaks on use, 1s delayed strike, no chat messages)
         if (isArrowCannonRod(rod)) {
             event.setCancelled(true);
-
-            // Break the rod after 1 use
             if (rod.getAmount() > 1) {
                 rod.setAmount(rod.getAmount() - 1);
             } else {
                 player.getInventory().setItem(slot, null);
             }
             player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);
-
             fireArrowCannon(player);
             return;
         }
 
-        // 2. Handle Unique Stasis Rod
         UUID rodUuid = getStasisRodId(rod);
         if (rodUuid == null) return;
 
@@ -244,12 +237,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         new BukkitRunnable() {
             @Override
             public void run() {
-                if (!hook.isValid() || hook.isDead() || !player.isOnline()) {
-                    cancel();
-                    return;
-                }
-
-                if (activeStasis.containsKey(rodUuid)) {
+                if (!hook.isValid() || hook.isDead() || !player.isOnline() || activeStasis.containsKey(rodUuid)) {
                     cancel();
                     return;
                 }
@@ -325,7 +313,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         saveData();
     }
 
-    // Orbital Arrow Railgun Strike (locks target immediately, fires 1 second later)
     private void fireArrowCannon(Player shooter) {
         World world = shooter.getWorld();
         Location eyeLoc = shooter.getEyeLocation();
@@ -341,58 +328,54 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                 entity -> !entity.getUniqueId().equals(shooter.getUniqueId())
         );
 
-        Location targetCenter;
-        if (ray != null && ray.getHitPosition() != null) {
-            targetCenter = ray.getHitPosition().toLocation(world);
-        } else {
-            targetCenter = eyeLoc.clone().add(lookDir.multiply(60.0));
-        }
+        Location targetCenter = (ray != null && ray.getHitPosition() != null)
+                ? ray.getHitPosition().toLocation(world)
+                : eyeLoc.clone().add(lookDir.multiply(60.0));
 
         Vector horizontalAngle = new Vector(-lookDir.getX(), 0, -lookDir.getZ());
         if (horizontalAngle.lengthSquared() < 0.001) {
             horizontalAngle = new Vector(0.25, 0, 0.15);
         } else {
-            horizontalAngle.normalize().multiply(12.0);
+            horizontalAngle.normalize().multiply(7.5);
         }
 
         final Vector finalHorizontalAngle = horizontalAngle;
         UUID shooterUuid = shooter.getUniqueId();
 
-        // 20L initial delay = 1 second after right-clicking
         new BukkitRunnable() {
             int wave = 0;
 
             @Override
             public void run() {
-                if (wave >= 4) {
+                if (wave >= 3) {
                     cancel();
                     return;
                 }
 
                 ThreadLocalRandom rng = ThreadLocalRandom.current();
-                for (int i = 0; i < 40; i++) {
+                for (int i = 0; i < 80; i++) {
                     double angle = rng.nextDouble(0, Math.PI * 2);
                     double radius = Math.sqrt(rng.nextDouble()) * 5.0;
                     double offsetX = Math.cos(angle) * radius;
                     double offsetZ = Math.sin(angle) * radius;
 
                     Location impactPoint = targetCenter.clone().add(offsetX, 0.0, offsetZ);
-                    Location spawnPoint = impactPoint.clone().add(finalHorizontalAngle.getX(), 45.0, finalHorizontalAngle.getZ());
+                    Location spawnPoint = impactPoint.clone().add(finalHorizontalAngle.getX(), 28.0, finalHorizontalAngle.getZ());
 
-                    Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(6.5);
+                    Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(12.0);
 
-                    Arrow arrow = world.spawnArrow(spawnPoint, velocity, 6.5f, 0.4f);
+                    Arrow arrow = world.spawnArrow(spawnPoint, velocity, 12.0f, 0.2f);
                     arrow.setShooter(shooter);
-                    arrow.setDamage(40.0);
+                    arrow.setDamage(65.0);
                     arrow.setPierceLevel(4);
                     arrow.setCritical(true);
-                    arrow.setPickupStatus(AbstractArrow.PickupStatus.DISALLOWED);
+                    arrow.setPickupStatus(AbstractArrow.PickupStatus.ALLOWED);
                     arrow.getPersistentDataContainer().set(cannonArrowOwnerKey, PersistentDataType.STRING, shooterUuid.toString());
                 }
 
                 wave++;
             }
-        }.runTaskTimer(this, 20L, 2L);
+        }.runTaskTimer(this, 20L, 1L);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
@@ -404,19 +387,12 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         if (event.getEntity().getUniqueId().toString().equals(ownerRaw)) {
             event.setCancelled(true);
             arrow.remove();
+            return;
         }
-    }
 
-    @EventHandler
-    public void onCannonArrowHit(ProjectileHitEvent event) {
-        if (!(event.getEntity() instanceof Arrow arrow)) return;
-        if (!arrow.getPersistentDataContainer().has(cannonArrowOwnerKey, PersistentDataType.STRING)) return;
-
-        Bukkit.getScheduler().runTaskLater(this, () -> {
-            if (arrow.isValid()) {
-                arrow.remove();
-            }
-        }, 5L);
+        if (event.getEntity() instanceof LivingEntity living) {
+            living.setNoDamageTicks(0);
+        }
     }
 
     @EventHandler
@@ -435,9 +411,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
     private void loadData() {
         dataFile = new File(getDataFolder(), "data.yml");
-        if (!dataFile.exists()) {
-            return;
-        }
+        if (!dataFile.exists()) return;
         dataConfig = YamlConfiguration.loadConfiguration(dataFile);
         if (dataConfig.getConfigurationSection("stasis") == null) return;
 
@@ -460,10 +434,9 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
             }
         }
     }
+
     private void saveData() {
-        if (dataFile == null) {
-            dataFile = new File(getDataFolder(), "data.yml");
-        }
+        if (dataFile == null) dataFile = new File(getDataFolder(), "data.yml");
         dataConfig = new YamlConfiguration();
         for (Map.Entry<UUID, StasisData> entry : activeStasis.entrySet()) {
             String path = "stasis." + entry.getKey();
