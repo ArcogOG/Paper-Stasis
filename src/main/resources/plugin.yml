@@ -1,5 +1,5 @@
 name: StasisRod
-version: 1.1.0
+version: 2.0.0
 main: com.custom.stasisrod.StasisRodPlugin
 api-version: '26.3'
 commands:
@@ -8,13 +8,37 @@ commands:
     usage: /stasis
     permission: stasisrod.use
   arrowcannon:
-    description: Gives an Orbital Arrow Cannon Rod
+    description: Gives a single-use Arrow Cannon Rod
     usage: /arrowcannon
     permission: stasisrod.arrowcannon
+  acsynccoord:
+    description: Syncs held Arrow Cannon Rod to specific coordinates
+    usage: /acsynccoord [x y z]
+    permission: stasisrod.arrowcannon
+  cannonbreeze:
+    description: Gives a single-use Wind Charge Launcher Rod
+    usage: /cannonbreeze
+    permission: stasisrod.cannonbreeze
+  stasisno:
+    description: Gives a plain 1-durability fishing rod
+    usage: /stasisno
+    permission: stasisrod.use
+  cannonrename:
+    description: Renames the held item like an anvil
+    usage: /cannonrename <name>
+    permission: stasisrod.rename
+  machinecannon:
+    description: Pastes a complex orbital cannon structure where you look
+    usage: /machinecannon
+    permission: stasisrod.machinecannon
 permissions:
   stasisrod.use:
-    description: Allows using /stasis
     default: op
   stasisrod.arrowcannon:
-    description: Allows using /arrowcannon
+    default: op
+  stasisrod.cannonbreeze:
+    default: op
+  stasisrod.rename:
+    default: op
+  stasisrod.machinecannon:
     default: op
