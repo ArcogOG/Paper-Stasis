@@ -28,6 +28,7 @@ import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
+import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
@@ -48,7 +49,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 
 public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExecutor {
 
@@ -85,6 +85,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
     public void onDisable() {
         saveData();
     }
+
     @Override
     public boolean onCommand(@NotNull CommandSender sender, @NotNull Command command, @NotNull String label, @NotNull String[] args) {
         if (!(sender instanceof Player player)) {
@@ -336,11 +337,12 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         if (horizontalAngle.lengthSquared() < 0.001) {
             horizontalAngle = new Vector(0.25, 0, 0.15);
         } else {
-            horizontalAngle.normalize().multiply(7.5);
+            horizontalAngle.normalize().multiply(6.0);
         }
 
         final Vector finalHorizontalAngle = horizontalAngle;
         UUID shooterUuid = shooter.getUniqueId();
+        final double goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
 
         new BukkitRunnable() {
             int wave = 0;
@@ -352,30 +354,42 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                     return;
                 }
 
-                ThreadLocalRandom rng = ThreadLocalRandom.current();
-                for (int i = 0; i < 80; i++) {
-                    double angle = rng.nextDouble(0, Math.PI * 2);
-                    double radius = Math.sqrt(rng.nextDouble()) * 5.0;
-                    double offsetX = Math.cos(angle) * radius;
-                    double offsetZ = Math.sin(angle) * radius;
+                for (int i = 0; i < 50; i++) {
+                    int index = (wave * 50) + i;
+                    double radius = 5.0 * Math.sqrt((index + 0.5) / 150.0);
+                    double theta = index * goldenAngle;
+                    double offsetX = Math.cos(theta) * radius;
+                    double offsetZ = Math.sin(theta) * radius;
 
                     Location impactPoint = targetCenter.clone().add(offsetX, 0.0, offsetZ);
-                    Location spawnPoint = impactPoint.clone().add(finalHorizontalAngle.getX(), 28.0, finalHorizontalAngle.getZ());
+                    Location spawnPoint = impactPoint.clone().add(finalHorizontalAngle.getX(), 22.0, finalHorizontalAngle.getZ());
 
-                    Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(12.0);
+                    Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(25.0);
 
-                    Arrow arrow = world.spawnArrow(spawnPoint, velocity, 12.0f, 0.2f);
+                    Arrow arrow = world.spawnArrow(spawnPoint, velocity, 25.0f, 0.1f);
                     arrow.setShooter(shooter);
                     arrow.setDamage(65.0);
                     arrow.setPierceLevel(4);
                     arrow.setCritical(true);
-                    arrow.setPickupStatus(AbstractArrow.PickupStatus.ALLOWED);
+                    arrow.setPickupStatus(AbstractArrow.PickupStatus.CREATIVE_ONLY);
                     arrow.getPersistentDataContainer().set(cannonArrowOwnerKey, PersistentDataType.STRING, shooterUuid.toString());
                 }
 
                 wave++;
             }
         }.runTaskTimer(this, 20L, 1L);
+    }
+
+    @EventHandler
+    public void onCannonArrowHit(ProjectileHitEvent event) {
+        if (!(event.getEntity() instanceof Arrow arrow)) return;
+        if (!arrow.getPersistentDataContainer().has(cannonArrowOwnerKey, PersistentDataType.STRING)) return;
+
+        Bukkit.getScheduler().runTaskLater(this, () -> {
+            if (arrow.isValid()) {
+                arrow.remove();
+            }
+        }, 200L);
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
