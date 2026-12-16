@@ -8,6 +8,7 @@ import org.bukkit.FluidCollisionMode;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.NamespacedKey;
+import org.bukkit.Sound;
 import org.bukkit.Tag;
 import org.bukkit.World;
 import org.bukkit.block.Block;
@@ -30,6 +31,7 @@ import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.entity.ProjectileLaunchEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEntityEvent;
+import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataType;
@@ -57,7 +59,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
     private File dataFile;
     private YamlConfiguration dataConfig;
 
-    // Maps Unique Rod UUID -> Active StasisData (allows multiple rods per player)
     private final Map<UUID, StasisData> activeStasis = new HashMap<>();
 
     private record StasisData(UUID standUuid, Location location) {}
@@ -108,7 +109,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                             .decoration(TextDecoration.ITALIC, false)
             ));
             meta.setUnbreakable(true);
-            // Unique UUID per rod so different rods control different locations
             meta.getPersistentDataContainer().set(rodIdKey, PersistentDataType.STRING, UUID.randomUUID().toString());
             rod.setItemMeta(meta);
 
@@ -124,15 +124,14 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                     .decoration(TextDecoration.ITALIC, false)
                     .decoration(TextDecoration.BOLD, true));
             meta.lore(List.of(
-                    Component.text("Right-click to call an orbital arrow railgun", NamedTextColor.GRAY)
+                    Component.text("Single-use orbital arrow railgun.", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
-                    Component.text("on your crosshair target.", NamedTextColor.GRAY)
+                    Component.text("Right-click to call a strike on your target.", NamedTextColor.GRAY)
                             .decoration(TextDecoration.ITALIC, false),
                     Component.empty(),
                     Component.text("Made by Arcog", NamedTextColor.DARK_GRAY)
                             .decoration(TextDecoration.ITALIC, false)
             ));
-            meta.setUnbreakable(true);
             meta.getPersistentDataContainer().set(cannonRodKey, PersistentDataType.BYTE, (byte) 1);
             cannonRod.setItemMeta(meta);
 
@@ -164,11 +163,11 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         return item.getItemMeta().getPersistentDataContainer().has(cannonRodKey, PersistentDataType.BYTE);
     }
 
-    private ItemStack getHeldCustomRod(Player player) {
+    private EquipmentSlot getHeldCustomRodSlot(Player player) {
         ItemStack main = player.getInventory().getItemInMainHand();
-        if (getStasisRodId(main) != null || isArrowCannonRod(main)) return main;
+        if (getStasisRodId(main) != null || isArrowCannonRod(main)) return EquipmentSlot.HAND;
         ItemStack off = player.getInventory().getItemInOffHand();
-        if (getStasisRodId(off) != null || isArrowCannonRod(off)) return off;
+        if (getStasisRodId(off) != null || isArrowCannonRod(off)) return EquipmentSlot.OFF_HAND;
         return null;
     }
 
@@ -177,12 +176,23 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         if (!(event.getEntity() instanceof FishHook hook)) return;
         if (!(hook.getShooter() instanceof Player player)) return;
 
-        ItemStack rod = getHeldCustomRod(player);
-        if (rod == null) return;
+        EquipmentSlot slot = getHeldCustomRodSlot(player);
+        if (slot == null) return;
 
-        // 1. Handle Arrow Cannon Rod (silent trigger, no chat messages)
+        ItemStack rod = player.getInventory().getItem(slot);
+
+        // 1. Handle Single-Use Arrow Cannon Rod (breaks on use, 1s delayed strike, no chat messages)
         if (isArrowCannonRod(rod)) {
             event.setCancelled(true);
+
+            // Break the rod after 1 use
+            if (rod.getAmount() > 1) {
+                rod.setAmount(rod.getAmount() - 1);
+            } else {
+                player.getInventory().setItem(slot, null);
+            }
+            player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);
+
             fireArrowCannon(player);
             return;
         }
@@ -315,7 +325,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         saveData();
     }
 
-    // Orbital Arrow Railgun Strike (160 high-velocity arrows in a 5-block radius, angled from the sky)
+    // Orbital Arrow Railgun Strike (locks target immediately, fires 1 second later)
     private void fireArrowCannon(Player shooter) {
         World world = shooter.getWorld();
         Location eyeLoc = shooter.getEyeLocation();
@@ -338,17 +348,17 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
             targetCenter = eyeLoc.clone().add(lookDir.multiply(60.0));
         }
 
-        // Slight horizontal offset in the sky so arrows descend at a realistic railgun angle
         Vector horizontalAngle = new Vector(-lookDir.getX(), 0, -lookDir.getZ());
         if (horizontalAngle.lengthSquared() < 0.001) {
             horizontalAngle = new Vector(0.25, 0, 0.15);
         } else {
-            horizontalAngle.normalize().multiply(12.0); // 12 blocks offset over 45 blocks height (~15 degree angle)
+            horizontalAngle.normalize().multiply(12.0);
         }
 
+        final Vector finalHorizontalAngle = horizontalAngle;
         UUID shooterUuid = shooter.getUniqueId();
 
-        // Fire 4 staggered waves of 40 arrows (160 total) so invulnerability frames don't block totem pops
+        // 20L initial delay = 1 second after right-clicking
         new BukkitRunnable() {
             int wave = 0;
 
@@ -362,12 +372,12 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                 ThreadLocalRandom rng = ThreadLocalRandom.current();
                 for (int i = 0; i < 40; i++) {
                     double angle = rng.nextDouble(0, Math.PI * 2);
-                    double radius = Math.sqrt(rng.nextDouble()) * 5.0; // Uniform 5-block radius
+                    double radius = Math.sqrt(rng.nextDouble()) * 5.0;
                     double offsetX = Math.cos(angle) * radius;
                     double offsetZ = Math.sin(angle) * radius;
 
                     Location impactPoint = targetCenter.clone().add(offsetX, 0.0, offsetZ);
-                    Location spawnPoint = impactPoint.clone().add(horizontalAngle.getX(), 45.0, horizontalAngle.getZ());
+                    Location spawnPoint = impactPoint.clone().add(finalHorizontalAngle.getX(), 45.0, finalHorizontalAngle.getZ());
 
                     Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(6.5);
 
@@ -382,10 +392,9 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
                 wave++;
             }
-        }.runTaskTimer(this, 0L, 2L);
+        }.runTaskTimer(this, 20L, 2L);
     }
 
-    // Prevent shooter from ever taking accidental damage from their own Arrow Cannon
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onCannonArrowDamage(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof Arrow arrow)) return;
@@ -398,7 +407,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         }
     }
 
-    // Clean up cannon arrows immediately after landing so they don't lag the server
     @EventHandler
     public void onCannonArrowHit(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof Arrow arrow)) return;
@@ -452,7 +460,6 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
             }
         }
     }
-
     private void saveData() {
         if (dataFile == null) {
             dataFile = new File(getDataFolder(), "data.yml");
