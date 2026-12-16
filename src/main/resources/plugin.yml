@@ -1,0 +1,13 @@
+name: StasisRod
+version: 1.0.0
+main: com.custom.stasisrod.StasisRodPlugin
+api-version: '26.3'
+commands:
+  stasis:
+    description: Gives a Stasis Fishing Rod
+    usage: /stasis
+    permission: stasisrod.use
+permissions:
+  stasisrod.use:
+    description: Allows using /stasis
+    default: op
