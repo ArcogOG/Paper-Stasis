@@ -354,21 +354,28 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                     return;
                 }
 
-                for (int i = 0; i < 50; i++) {
-                    int index = (wave * 50) + i;
-                    double radius = 5.0 * Math.sqrt((index + 0.5) / 150.0);
-                    double theta = index * goldenAngle;
+                for (int i = 0; i < 75; i++) {
+                    double radius;
+                    if (i < 50) {
+                        radius = 3.5 * Math.sqrt((i + 0.5) / 50.0);
+                    } else {
+                        int outerIdx = i - 50;
+                        double t = (outerIdx + 0.5) / 25.0;
+                        radius = Math.sqrt(3.5 * 3.5 + t * (5.0 * 5.0 - 3.5 * 3.5));
+                    }
+
+                    double theta = (i + wave * 23) * goldenAngle;
                     double offsetX = Math.cos(theta) * radius;
                     double offsetZ = Math.sin(theta) * radius;
 
                     Location impactPoint = targetCenter.clone().add(offsetX, 0.0, offsetZ);
                     Location spawnPoint = impactPoint.clone().add(finalHorizontalAngle.getX(), 22.0, finalHorizontalAngle.getZ());
 
-                    Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(25.0);
+                    Vector velocity = impactPoint.toVector().subtract(spawnPoint.toVector()).normalize().multiply(36.0);
 
-                    Arrow arrow = world.spawnArrow(spawnPoint, velocity, 25.0f, 0.1f);
+                    Arrow arrow = world.spawnArrow(spawnPoint, velocity, 36.0f, 0.05f);
                     arrow.setShooter(shooter);
-                    arrow.setDamage(65.0);
+                    arrow.setDamage(120.0);
                     arrow.setPierceLevel(4);
                     arrow.setCritical(true);
                     arrow.setPickupStatus(AbstractArrow.PickupStatus.CREATIVE_ONLY);
@@ -377,7 +384,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
                 wave++;
             }
-        }.runTaskTimer(this, 20L, 1L);
+        }.runTaskTimer(this, 20L, 2L);
     }
 
     @EventHandler
@@ -406,6 +413,11 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
         if (event.getEntity() instanceof LivingEntity living) {
             living.setNoDamageTicks(0);
+            Bukkit.getScheduler().runTask(this, () -> {
+                if (living.isValid() && !living.isDead()) {
+                    living.setNoDamageTicks(0);
+                }
+            });
         }
     }
 
