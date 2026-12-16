@@ -10,6 +10,7 @@ import org.bukkit.block.data.type.Repeater;
 import org.bukkit.block.data.type.Slab;
 
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.stream.IntStream;
 
 public class MachineCannonBuilder {
 
@@ -22,53 +23,52 @@ public class MachineCannonBuilder {
         int oz = origin.getBlockZ();
         ThreadLocalRandom rng = ThreadLocalRandom.current();
 
-        // 1. Lower Glass Water-Channel & Containment Bay (inspired by lower deck of reference)
-        for (int x = -8; x <= 8; x++) {
-            for (int z = -10; z <= 10; z++) {
+        // 1. Lower Glass Water-Channel & Containment Bay
+        IntStream.rangeClosed(-8, 8).forEach(x ->
+            IntStream.rangeClosed(-10, 10).forEach(z -> {
                 setBlock(world, ox + x, oy, oz + z, Material.SMOOTH_STONE);
                 if (Math.abs(x) == 8 || Math.abs(z) == 10) {
-                    for (int y = 1; y <= 5; y++) {
-                        setBlock(world, ox + x, oy + y, oz + z, (y == 3) ? Material.SEA_LANTERN : Material.LIGHT_GRAY_STAINED_GLASS);
-                    }
-                } else if (yInRange(x, z)) {
+                    IntStream.rangeClosed(1, 5).forEach(y ->
+                        setBlock(world, ox + x, oy + y, oz + z, (y == 3) ? Material.SEA_LANTERN : Material.LIGHT_GRAY_STAINED_GLASS)
+                    );
+                } else if (Math.abs(x) != 7 && Math.abs(z) != 9) {
                     setBlock(world, ox + x, oy + 1, oz + z, Material.BLUE_ICE);
                     setBlock(world, ox + x, oy + 2, oz + z, Material.WATER);
                 }
-            }
-        }
+            })
+        );
 
         // 2. Central Slime & Honey Piston Propulsion Core + Observer Logic Matrix
-        for (int y = 6; y <= 15; y++) {
-            for (int x = -6; x <= 6; x++) {
-                for (int z = -7; z <= 7; z++) {
+        BlockFace[] faces = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.UP};
+        IntStream.rangeClosed(6, 15).forEach(y ->
+            IntStream.rangeClosed(-6, 6).forEach(x ->
+                IntStream.rangeClosed(-7, 7).forEach(z -> {
                     boolean edge = Math.abs(x) == 6 || Math.abs(z) == 7;
                     if (edge) {
                         setBlock(world, ox + x, oy + y, oz + z, (y % 2 == 0) ? Material.POLISHED_ANDESITE : Material.WHITE_STAINED_GLASS);
-                        continue;
+                        return;
                     }
-
-                    // Alternating slime/honey piston arrays & observer chains
+                    int mod = Math.floorMod(x + z + y, 4);
                     if (x == 0 && z == 0) {
                         setBlock(world, ox + x, oy + y, oz + z, Material.CRYING_OBSIDIAN);
-                    } else if ((x + z + y) % 4 == 0) {
+                    } else if (mod == 0) {
                         setDirectional(world, ox + x, oy + y, oz + z, Material.STICKY_PISTON, BlockFace.UP);
-                    } else if ((x + z + y) % 4 == 1) {
+                    } else if (mod == 1) {
                         setBlock(world, ox + x, oy + y, oz + z, (x % 2 == 0) ? Material.SLIME_BLOCK : Material.HONEY_BLOCK);
-                    } else if ((x + z + y) % 4 == 2) {
-                        BlockFace[] faces = {BlockFace.NORTH, BlockFace.SOUTH, BlockFace.EAST, BlockFace.WEST, BlockFace.UP};
+                    } else if (mod == 2) {
                         setDirectional(world, ox + x, oy + y, oz + z, Material.OBSERVER, faces[rng.nextInt(faces.length)]);
                     } else if (y % 3 == 0) {
                         setBlock(world, ox + x, oy + y, oz + z, Material.TARGET);
                     }
-                }
-            }
-        }
+                })
+            )
+        );
 
         // 3. Stepped Diagonal Railgun Spine & Comparator/Repeater Timing Decks
-        for (int step = 0; step < 12; step++) {
+        IntStream.range(0, 12).forEach(step -> {
             int sy = oy + 8 + step;
             int sz = oz + 4 + step;
-            for (int x = -5; x <= 5; x++) {
+            IntStream.rangeClosed(-5, 5).forEach(x -> {
                 setBlock(world, ox + x, sy, sz, Material.SMOOTH_STONE_SLAB);
                 if (Math.abs(x) == 5) {
                     setBlock(world, ox + x, sy + 1, sz, Material.IRON_BLOCK);
@@ -78,17 +78,17 @@ public class MachineCannonBuilder {
                 } else {
                     setDirectional(world, ox + x, sy + 1, sz, Material.COMPARATOR, BlockFace.SOUTH);
                 }
-            }
-        }
+            });
+        });
 
-        // 4. Upper Twin Outrigger Storage & Redstone Clock Platforms (top-right wings in reference)
+        // 4. Upper Twin Outrigger Storage & Redstone Clock Platforms
         int[][] wings = {{-11, 8, 17}, {11, 8, 17}, {-10, -8, 14}, {10, -8, 14}};
         for (int[] w : wings) {
             int wx = ox + w[0];
             int wz = oz + w[1];
             int wy = oy + w[2];
-            for (int dx = -3; dx <= 3; dx++) {
-                for (int dz = -3; dz <= 3; dz++) {
+            IntStream.rangeClosed(-3, 3).forEach(dx ->
+                IntStream.rangeClosed(-3, 3).forEach(dz -> {
                     setBlock(world, wx + dx, wy, wz + dz, Material.POLISHED_DIORITE);
                     if (Math.abs(dx) == 3 || Math.abs(dz) == 3) {
                         setBlock(world, wx + dx, wy + 1, wz + dz, Material.HOPPER);
@@ -97,19 +97,18 @@ public class MachineCannonBuilder {
                     } else {
                         setDirectional(world, wx + dx, wy + 1, wz + dz, Material.OBSERVER, BlockFace.DOWN);
                     }
-                }
-            }
-            // Bridge catwalk connecting wing to main core
-            int dir = w[0] < 0 ? 1 : -1;
-            for (int b = 0; b <= 5; b++) {
+                })
+            );
+            int dir = (w[0] == -11 || w[0] == -10) ? 1 : -1;
+            IntStream.rangeClosed(0, 5).forEach(b -> {
                 setBlock(world, wx + (b * dir), wy - 1, wz, Material.IRON_BLOCK);
                 setBlock(world, wx + (b * dir), wy, wz, Material.POWERED_RAIL);
-            }
+            });
         }
 
-        // 5. Top Obsidian Barrel Crown & End-Rod / Lightning Rod Capacitor Array
-        for (int x = -4; x <= 4; x++) {
-            for (int z = -4; z <= 4; z++) {
+        // 5. Top Obsidian Barrel Crown & Lightning Rod Capacitor Array
+        IntStream.rangeClosed(-4, 4).forEach(x ->
+            IntStream.rangeClosed(-4, 4).forEach(z -> {
                 setBlock(world, ox + x, oy + 16, oz + z, Material.OBSIDIAN);
                 if (Math.abs(x) == 4 || Math.abs(z) == 4) {
                     setBlock(world, ox + x, oy + 17, oz + z, Material.NETHERITE_BLOCK);
@@ -120,12 +119,8 @@ public class MachineCannonBuilder {
                 } else {
                     setBlock(world, ox + x, oy + 17, oz + z, Material.TNT);
                 }
-            }
-        }
-    }
-
-    private static boolean yInRange(int x, int z) {
-        return Math.abs(x) <= 6 && Math.abs(z) <= 8;
+            })
+        );
     }
 
     private static void setBlock(World world, int x, int y, int z, Material mat) {
