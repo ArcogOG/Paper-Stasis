@@ -54,6 +54,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.IntStream;
 
 public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExecutor {
 
@@ -174,7 +175,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                 return true;
             }
 
-            if (args.length >= 3) {
+            if (args.length == 3) {
                 if (applyCoordsToRod(held, args[0], args[1], args[2])) {
                     player.sendMessage(Component.text("Arrow cannon synced", NamedTextColor.GREEN));
                 } else {
@@ -189,6 +190,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
 
         return false;
     }
+
     @EventHandler(priority = EventPriority.LOWEST)
     public void onPrivateCoordChat(AsyncChatEvent event) {
         Player player = event.getPlayer();
@@ -206,14 +208,13 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                 player.sendMessage(Component.text("You must still be holding the Arrow Cannon Rod.", NamedTextColor.RED));
                 return;
             }
-            if (parts.length >= 3 && applyCoordsToRod(held, parts[0], parts[1], parts[2])) {
+            if (parts.length == 3 && applyCoordsToRod(held, parts[0], parts[1], parts[2])) {
                 player.sendMessage(Component.text("Arrow cannon synced", NamedTextColor.GREEN));
             } else {
                 player.sendMessage(Component.text("Invalid coordinates. Run /acsynccoord again.", NamedTextColor.RED));
             }
         });
     }
-
     private boolean applyCoordsToRod(ItemStack rod, String sx, String sy, String sz) {
         try {
             double x = Double.parseDouble(sx.replace(",", ""));
@@ -315,8 +316,9 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         hook.getPersistentDataContainer().set(rodIdKey, PersistentDataType.STRING, rodUuid.toString());
         trackBobber(player, hook, rodUuid);
     }
+
     private void consumeSingleUseRod(Player player, EquipmentSlot slot, ItemStack rod) {
-        if (rod.getAmount() > 1) {
+        if (rod.getAmount() != 1) {
             rod.setAmount(rod.getAmount() - 1);
         } else {
             player.getInventory().setItem(slot, null);
@@ -331,19 +333,63 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
         RayTraceResult ray = world.rayTrace(eyeLoc, lookDir, maxDistance, FluidCollisionMode.NEVER, true, 0.5, entity -> !entity.getUniqueId().equals(player.getUniqueId()));
         return (ray != null && ray.getHitPosition() != null) ? ray.getHitPosition().toLocation(world) : eyeLoc.clone().add(lookDir.multiply(60.0));
     }
-
     private void fireCannonBreeze(Player shooter, Location center) {
         World world = center.getWorld();
         if (world == null) return;
 
-        for (int i = 0; i = 3) {
+        IntStream.range(0, 12).forEach(i -> {
+            double angle = (Math.PI * 2 * i) / 12.0;
+            double r = (i == 0) ? 0.0 : 2.2;
+            Location spawnLoc = center.clone().add(Math.cos(angle) * r, 0.6, Math.sin(angle) * r);
+            WindCharge wc = world.spawn(spawnLoc, WindCharge.class);
+            wc.setShooter(shooter);
+            wc.setVelocity(new Vector(0, -1.5, 0));
+        });
+
+        for (Entity entity : world.getNearbyEntities(center, 3.0, 3.0, 3.0)) {
+            if (entity instanceof Player target) {
+                double deltaY = Math.max(10.0, 319.0 - target.getLocation().getY());
+                double launchVy = Math.min(10.0, Math.sqrt(deltaY) * 0.44 + 0.8);
+                Vector current = target.getVelocity();
+                target.setVelocity(new Vector(current.getX() * 0.2, launchVy, current.getZ() * 0.2));
+            }
+        }
+    }
+
+    private void fireArrowCannon(Player shooter, Location targetCenter, boolean synced) {
+        World world = shooter.getWorld();
+        Vector lookDir = shooter.getEyeLocation().getDirection().normalize();
+
+        Vector horizontalAngle = new Vector(-lookDir.getX(), 0, -lookDir.getZ());
+        if (Double.compare(horizontalAngle.lengthSquared(), 0.001) == -1) {
+            horizontalAngle = new Vector(0.25, 0, 0.15);
+        } else {
+            horizontalAngle.normalize().multiply(6.0);
+        }
+
+        final Vector finalHorizontalAngle = horizontalAngle;
+        UUID shooterUuid = shooter.getUniqueId();
+        final double goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
+
+        final int arrowsPerWave = synced ? 150 : 75;
+        final int coreCount = synced ? 100 : 50;
+        final int outerCount = synced ? 50 : 25;
+        final double coreRadius = synced ? 7.0 : 3.5;
+        final double maxRadius = synced ? 10.0 : 5.0;
+
+        new BukkitRunnable() {
+            int wave = 0;
+
+            @Override
+            public void run() {
+                if (wave == 3) {
                     cancel();
                     return;
                 }
 
-                for (int i = 0; i < arrowsPerWave; i++) {
+                IntStream.range(0, arrowsPerWave).forEach(i -> {
                     double radius;
-                    if (i < coreCount) {
+                    if (Math.min(i, coreCount - 1) == i) {
                         radius = coreRadius * Math.sqrt((i + 0.5) / coreCount);
                     } else {
                         int outerIdx = i - coreCount;
@@ -366,12 +412,13 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
                     arrow.setCritical(true);
                     arrow.setPickupStatus(AbstractArrow.PickupStatus.CREATIVE_ONLY);
                     arrow.getPersistentDataContainer().set(cannonArrowOwnerKey, PersistentDataType.STRING, shooterUuid.toString());
-                }
+                });
 
                 wave++;
             }
         }.runTaskTimer(this, 20L, 2L);
     }
+
     @EventHandler
     public void onCannonArrowHit(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof Arrow arrow)) return;
@@ -469,7 +516,7 @@ public class StasisRodPlugin extends JavaPlugin implements Listener, CommandExec
             } else {
                 for (Entity nearby : loc.getChunk().getEntities()) {
                     if (nearby instanceof ArmorStand && nearby.getPersistentDataContainer().has(standKey, PersistentDataType.BYTE)) {
-                        if (Math.min(nearby.getLocation().distanceSquared(loc), 1.5) != 1.5) nearby.remove();
+                        if (Double.compare(nearby.getLocation().distanceSquared(loc), 1.5) == -1) nearby.remove();
                     }
                 }
             }
