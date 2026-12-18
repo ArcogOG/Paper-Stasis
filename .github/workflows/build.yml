@@ -5,6 +5,9 @@ on:
     branches: [ main, master ]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -24,8 +27,21 @@ jobs:
       - name: Build with Gradle
         run: gradle build
 
-      - name: Upload Plugin JAR
+      - name: Rename JAR for Release
+        run: cp build/libs/*.jar build/libs/StasisRod.jar
+
+      - name: Upload Plugin JAR Artifact
         uses: actions/upload-artifact@v4
         with:
           name: StasisRod-Plugin
-          path: build/libs/*.jar
+          path: build/libs/StasisRod.jar
+
+      - name: Publish to GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest Build
+          files: build/libs/StasisRod.jar
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
