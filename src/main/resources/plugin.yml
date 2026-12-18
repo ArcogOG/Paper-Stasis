@@ -1,5 +1,5 @@
 name: StasisRod
-version: 2.0.0
+version: 2.2.0
 main: com.custom.stasisrod.StasisRodPlugin
 api-version: '26.3'
 commands:
@@ -19,8 +19,12 @@ commands:
     description: Gives a single-use Wind Charge Launcher Rod
     usage: /cannonbreeze
     permission: stasisrod.cannonbreeze
+  arrowmachinegun:
+    description: Gives a single-use rapid railgun arrow rod
+    usage: /arrowmachinegun
+    permission: stasisrod.arrowmachinegun
   stasisno:
-    description: Gives a plain 1-durability fishing rod
+    description: Gives a 1-use decoy fishing rod
     usage: /stasisno
     permission: stasisrod.use
   cannonrename:
@@ -31,6 +35,10 @@ commands:
     description: Pastes a complex orbital cannon structure where you look
     usage: /machinecannon
     permission: stasisrod.machinecannon
+  stasisupdate:
+    description: Downloads the latest plugin update from GitHub
+    usage: /stasisupdate
+    permission: stasisrod.update
 permissions:
   stasisrod.use:
     default: op
@@ -38,7 +46,11 @@ permissions:
     default: op
   stasisrod.cannonbreeze:
     default: op
+  stasisrod.arrowmachinegun:
+    default: op
   stasisrod.rename:
     default: op
   stasisrod.machinecannon:
+    default: op
+  stasisrod.update:
     default: op
