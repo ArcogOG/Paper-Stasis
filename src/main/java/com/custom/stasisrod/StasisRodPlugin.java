@@ -35,7 +35,6 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
-import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -65,7 +64,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 
 public final class StasisRodPlugin extends JavaPlugin implements Listener {
@@ -145,7 +143,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
         return ownerStr == null || ownerStr.equals(player.getUniqueId().toString());
     }
 
-    private void snapRod(Player player, EquipmentSlot hand, ItemStack item) {
+    private void snapRod(Player player, EquipmentSlot hand) {
         if (hand == EquipmentSlot.OFF_HAND) {
             player.getInventory().setItemInOffHand(null);
         } else {
@@ -181,7 +179,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             return;
         }
         event.setCancelled(true);
-        snapRod(player, event.getHand(), item);
+        snapRod(player, event.getHand());
         if (!isAuthorizedUser(player, pdc)) {
             return;
         }
@@ -197,8 +195,10 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
     @EventHandler
     public void onPlayerFish(PlayerFishEvent event) {
         ItemStack rod = event.getPlayer().getInventory().getItemInMainHand();
+        EquipmentSlot hand = EquipmentSlot.HAND;
         if (rod.getType() != Material.FISHING_ROD) {
             rod = event.getPlayer().getInventory().getItemInOffHand();
+            hand = EquipmentSlot.OFF_HAND;
         }
         if (rod.getType() != Material.FISHING_ROD || !rod.hasItemMeta()) {
             return;
@@ -215,10 +215,9 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
         }
         if ("stasisno".equals(pdc.get(rodTypeKey, PersistentDataType.STRING))
                 && event.getState() != PlayerFishEvent.State.FISHING) {
-            snapRod(event.getPlayer(), EquipmentSlot.HAND, rod);
+            snapRod(event.getPlayer(), hand);
         }
     }
-
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCannonArrowDamage(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof AbstractArrow arrow)) {
@@ -285,6 +284,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
         }
         return result;
     }
+
     @EventHandler
     public void onProjectileHit(ProjectileHitEvent event) {
         if (!(event.getEntity() instanceof AbstractArrow arrow)) {
@@ -352,7 +352,6 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             });
         }, 20L + wave * 2L));
     }
-
     private void triggerCannonBreeze(Player shooter) {
         RayTraceResult hit = shooter.getWorld().rayTrace(shooter.getEyeLocation(), shooter.getEyeLocation().getDirection(), 150.0,
                 org.bukkit.FluidCollisionMode.NEVER, true, 0.5, e -> e != shooter);
@@ -427,6 +426,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
         pearl.setShooter(shooter);
         pearl.setVelocity(new Vector(0.0, -0.5, 0.0));
     }
+
     private void trackBobber(FishHook hook, UUID rodId) {
         new BukkitRunnable() {
             int ticks = 0;
@@ -521,7 +521,6 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             dataConfig.save(new File(getDataFolder(), "data.yml"));
         } catch (IOException ignored) { }
     }
-
     private void applyCoordSync(Player player, List<String> tokens) {
         ItemStack held = player.getInventory().getItemInMainHand();
         if (held.getType() != Material.FISHING_ROD || !held.hasItemMeta()
@@ -606,7 +605,6 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(Component.text("Players only.", NamedTextColor.RED));
             return true;
         }
-
         switch (cmd) {
             case "stasis" -> {
                 if (!player.hasPermission("stasisrod.use")) return true;
@@ -629,7 +627,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
                 if (!player.hasPermission("stasisrod.arrowmachinegun")) return true;
                 player.getInventory().addItem(createOneDurabilityRod("arrowmachinegun", player.getUniqueId()));
             }
-                            case "pearlcannon" -> {
+            case "pearlcannon" -> {
                 if (!player.hasPermission("stasisrod.pearlcannon")) return true;
                 if (argList.size() != 3 && argList.size() != 4) {
                     player.sendMessage(Component.text("Usage: /pearlcannon <x> <y> <z> [overworld|nether|end]", NamedTextColor.YELLOW));
@@ -714,26 +712,37 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
     private void downloadUpdate(CommandSender sender) {
         sender.sendMessage(Component.text("Downloading latest StasisRod update...", NamedTextColor.YELLOW));
         String downloadUrl = String.join("/",
-                "https:/", "github.com", "ArcogOG", "Paper-Stasis", "releases", "download", "latest", "StasisRod.jar");
-        String targetJarName = getFile().getName();
+                "https:/", "github.com", "ArcogOG", "Paper-Stasis", "releases", "download", "latest",
+                "StasisRod.jar?t=" + System.currentTimeMillis());
+        File currentJar = getFile();
+        File updateDir = new File(currentJar.getParentFile(), "update");
+        String targetJarName = currentJar.getName();
         Bukkit.getScheduler().runTaskAsynchronously(this, () -> {
             try {
-                File updateDir = Bukkit.getUpdateFolderFile();
                 if (!updateDir.exists()) updateDir.mkdirs();
                 Path targetPath = new File(updateDir, targetJarName).toPath();
                 HttpClient client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build();
-                HttpResponse<InputStream> res = client.send(HttpRequest.newBuilder(URI.create(downloadUrl)).GET().build(),
+                HttpResponse<InputStream> res = client.send(
+                        HttpRequest.newBuilder(URI.create(downloadUrl)).header("Cache-Control", "no-cache").GET().build(),
                         HttpResponse.BodyHandlers.ofInputStream());
                 if (res.statusCode() != 200) {
                     Bukkit.getScheduler().runTask(this, () ->
                             sender.sendMessage(Component.text("Update failed: HTTP " + res.statusCode(), NamedTextColor.RED)));
                     return;
                 }
+                long bytes;
                 try (InputStream in = res.body()) {
-                    Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
+                    bytes = Files.copy(in, targetPath, StandardCopyOption.REPLACE_EXISTING);
                 }
+                if (Integer.compare((int) bytes, 5000) == -1) {
+                    Files.deleteIfExists(targetPath);
+                    Bukkit.getScheduler().runTask(this, () ->
+                            sender.sendMessage(Component.text("Update failed: downloaded file too small (" + bytes + " bytes).", NamedTextColor.RED)));
+                    return;
+                }
+                long kb = bytes / 1024L;
                 Bukkit.getScheduler().runTask(this, () ->
-                        sender.sendMessage(Component.text("StasisRod updated! Restart the server to apply.", NamedTextColor.GREEN)));
+                        sender.sendMessage(Component.text("Downloaded " + kb + " KB to plugins/update/" + targetJarName + ". Restart server to apply!", NamedTextColor.GREEN)));
             } catch (Exception ex) {
                 Bukkit.getScheduler().runTask(this, () ->
                         sender.sendMessage(Component.text("Update failed: " + ex.getMessage(), NamedTextColor.RED)));
