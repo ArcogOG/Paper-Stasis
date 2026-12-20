@@ -1,46 +1,61 @@
 name: StasisRod
-version: 2.2.0
+version: 2.3.0
 main: com.custom.stasisrod.StasisRodPlugin
 api-version: '26.3'
+author: Arcog
+description: Stasis rods, orbital arrow cannons, pearl cannons, and redstone schematics.
+
 commands:
   stasis:
-    description: Gives a unique Stasis Fishing Rod
-    usage: /stasis
+    description: Gives an unbreakable Stasis Rod
     permission: stasisrod.use
+  stasisno:
+    description: Gives a 1-use decoy fishing rod
+    permission: stasisrod.use
+  stasiscoord:
+    description: Privately view a player's coordinates and world
+    usage: /stasiscoord <player>
+    permission: stasisrod.coord
+  stasistrust:
+    description: Unlocks held cannon rod so other players can fire it
+    permission: stasisrod.trust
   arrowcannon:
-    description: Gives a single-use Arrow Cannon Rod
-    usage: /arrowcannon
+    description: Gives a 1-use Orbital Arrow Cannon rod
     permission: stasisrod.arrowcannon
   acsynccoord:
-    description: Syncs held Arrow Cannon Rod to specific coordinates
+    description: Syncs held Arrow Cannon rod to target coordinates
     usage: /acsynccoord [x y z]
     permission: stasisrod.arrowcannon
   cannonbreeze:
-    description: Gives a single-use Wind Charge Launcher Rod
-    usage: /cannonbreeze
+    description: Gives a 1-use Wind Charge launcher rod
     permission: stasisrod.cannonbreeze
   arrowmachinegun:
-    description: Gives a single-use rapid railgun arrow rod
-    usage: /arrowmachinegun
+    description: Gives a 1-use high-velocity Arrow Machine Gun rod
     permission: stasisrod.arrowmachinegun
-  stasisno:
-    description: Gives a 1-use decoy fishing rod
-    usage: /stasisno
-    permission: stasisrod.use
+  pearlcannon:
+    description: Gives a 1-use cross-dimension Ender Pearl Cannon rod
+    usage: /pearlcannon <x> <y> <z> [world]
+    permission: stasisrod.pearlcannon
   cannonrename:
-    description: Renames the held item like an anvil
+    description: Renames your held item in anvil italic style
     usage: /cannonrename <name>
     permission: stasisrod.rename
   machinecannon:
-    description: Pastes a complex orbital cannon structure where you look
-    usage: /machinecannon
+    description: Pastes a real redstone Orbital Arrow Cannon
     permission: stasisrod.machinecannon
+  machinetrans:
+    description: Pastes a working wireless redstone transmitter
+    permission: stasisrod.machinetrans
   stasisupdate:
-    description: Downloads the latest plugin update from GitHub
-    usage: /stasisupdate
+    description: Downloads latest StasisRod update
     permission: stasisrod.update
+
 permissions:
   stasisrod.use:
+    default: op
+  stasisrod.coord:
+    default: op
+  stasisrod.trust:
     default: op
   stasisrod.arrowcannon:
     default: op
@@ -48,9 +63,13 @@ permissions:
     default: op
   stasisrod.arrowmachinegun:
     default: op
+  stasisrod.pearlcannon:
+    default: op
   stasisrod.rename:
     default: op
   stasisrod.machinecannon:
+    default: op
+  stasisrod.machinetrans:
     default: op
   stasisrod.update:
     default: op
