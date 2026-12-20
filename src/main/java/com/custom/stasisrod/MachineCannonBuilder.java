@@ -9,7 +9,7 @@ import org.bukkit.block.data.Bisected;
 import org.bukkit.block.data.Directional;
 import org.bukkit.block.data.FaceAttachable;
 import org.bukkit.block.data.type.Dispenser;
-import org.bukkit.block.data.type.Lever;
+import org.bukkit.block.data.type.Switch;
 import org.bukkit.block.data.type.Observer;
 import org.bukkit.block.data.type.Piston;
 import org.bukkit.block.data.type.Repeater;
