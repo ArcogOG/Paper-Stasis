@@ -100,7 +100,7 @@ public final class MachineCannonBuilder {
         console.setType(Material.POLISHED_BLACKSTONE, false);
         Block lever = world.getBlockAt(cx, cy + 2, cz + 4);
         lever.setType(Material.LEVER, false);
-        if (lever.getBlockData() instanceof Lever lv) {
+               if (lever.getBlockData() instanceof Switch lv) {
             lv.setAttachedFace(FaceAttachable.AttachedFace.FLOOR);
             lv.setFacing(BlockFace.SOUTH);
             lever.setBlockData(lv, false);
@@ -149,7 +149,7 @@ public final class MachineCannonBuilder {
         // Input lever + comparator clock + calibrated sculk sensor wireless transmitter
         Block lever = world.getBlockAt(cx, cy + 1, cz - 2);
         lever.setType(Material.LEVER, false);
-        if (lever.getBlockData() instanceof Lever lv) {
+        if (lever.getBlockData() instanceof Switch lv) {
             lv.setAttachedFace(FaceAttachable.AttachedFace.FLOOR);
             lv.setFacing(BlockFace.NORTH);
             lever.setBlockData(lv, false);
