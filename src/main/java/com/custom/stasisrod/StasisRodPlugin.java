@@ -35,6 +35,7 @@ import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
 import org.bukkit.event.player.PlayerFishEvent;
 import org.bukkit.event.player.PlayerInteractEvent;
+import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.PlayerInventory;
@@ -218,6 +219,8 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             snapRod(event.getPlayer(), hand);
         }
     }
+        private final Set<UUID> activeCannonVictims = new HashSet<>();
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCannonArrowDamage(EntityDamageByEntityEvent event) {
         if (!(event.getDamager() instanceof AbstractArrow arrow)) {
@@ -235,54 +238,37 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             living.setNoDamageTicks(0);
             Bukkit.getScheduler().runTask(this, () -> living.setNoDamageTicks(0));
             if (living instanceof Player victim) {
-                protectArmorFloor(victim);
+                UUID id = victim.getUniqueId();
+                activeCannonVictims.add(id);
+                Bukkit.getScheduler().runTask(this, () -> activeCannonVictims.remove(id));
             }
         }
     }
 
-    private void protectArmorFloor(Player victim) {
-        PlayerInventory inv = victim.getInventory();
-        List<ItemStack> before = Arrays.asList(
-                cloneOrNull(inv.getHelmet()),
-                cloneOrNull(inv.getChestplate()),
-                cloneOrNull(inv.getLeggings()),
-                cloneOrNull(inv.getBoots())
-        );
-        Bukkit.getScheduler().runTask(this, () -> {
-            if (!victim.isOnline()) {
-                return;
-            }
-            PlayerInventory afterInv = victim.getInventory();
-            afterInv.setHelmet(clampDurability(before.get(0), afterInv.getHelmet()));
-            afterInv.setChestplate(clampDurability(before.get(1), afterInv.getChestplate()));
-            afterInv.setLeggings(clampDurability(before.get(2), afterInv.getLeggings()));
-            afterInv.setBoots(clampDurability(before.get(3), afterInv.getBoots()));
-        });
-    }
-
-    private ItemStack cloneOrNull(ItemStack item) {
-        return item == null ? null : item.clone();
-    }
-
-    private ItemStack clampDurability(ItemStack prev, ItemStack curr) {
-        if (prev == null || !(prev.getItemMeta() instanceof Damageable prevDmg)) {
-            return curr;
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onCannonArmorDamage(PlayerItemDamageEvent event) {
+        Player player = event.getPlayer();
+        if (!activeCannonVictims.contains(player.getUniqueId())) {
+            return;
         }
-        int max = prev.getType().getMaxDurability();
+        ItemStack item = event.getItem();
+        if (!(item.getItemMeta() instanceof Damageable dmg)) {
+            return;
+        }
+        int max = item.getType().getMaxDurability();
         if (max == 0) {
-            return curr;
+            return;
         }
         int maxAllowedWear = (int) Math.floor(max * 0.80);
-        int prevWear = prevDmg.getDamage();
-        ItemStack result = (curr == null || curr.getType() == Material.AIR) ? prev.clone() : curr.clone();
-        if (result.getItemMeta() instanceof Damageable resDmg) {
-            int targetWear = prevWear == maxAllowedWear || Integer.compare(prevWear, maxAllowedWear) == 1
-                    ? prevWear
-                    : Math.min(resDmg.getDamage(), maxAllowedWear);
-            resDmg.setDamage(targetWear);
-            result.setItemMeta(resDmg);
+        int currentWear = dmg.getDamage();
+        if (currentWear == maxAllowedWear || Integer.compare(currentWear, maxAllowedWear) == 1) {
+            event.setCancelled(true);
+            return;
         }
-        return result;
+        int remainingAllowedDamage = maxAllowedWear - currentWear;
+        if (Integer.compare(event.getDamage(), remainingAllowedDamage) == 1) {
+            event.setDamage(remainingAllowedDamage);
+        }
     }
 
     @EventHandler
