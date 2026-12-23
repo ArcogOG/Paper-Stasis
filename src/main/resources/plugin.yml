@@ -6,6 +6,9 @@ author: Arcog
 description: Stasis rods, orbital arrow cannons, pearl cannons, and redstone schematics.
 
 commands:
+  ultrapc:
+    description: Launches a downward hemisphere of 150 Ender Pearls from 0 200 0
+    permission: stasisrod.ultrapc
   stasis:
     description: Gives an unbreakable Stasis Rod
     permission: stasisrod.use
@@ -51,6 +54,8 @@ commands:
     permission: stasisrod.update
 
 permissions:
+  stasisrod.ultrapc:
+    default: op
   stasisrod.use:
     default: op
   stasisrod.coord:
