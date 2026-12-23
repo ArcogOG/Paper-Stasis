@@ -38,7 +38,6 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerItemDamageEvent;
 import org.bukkit.inventory.EquipmentSlot;
 import org.bukkit.inventory.ItemStack;
-import org.bukkit.inventory.PlayerInventory;
 import org.bukkit.inventory.meta.Damageable;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.persistence.PersistentDataContainer;
@@ -65,6 +64,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.stream.IntStream;
 
 public final class StasisRodPlugin extends JavaPlugin implements Listener {
@@ -80,9 +80,9 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
 
     private final Map<UUID, UUID> activeStands = new HashMap<>();
     private final Set<UUID> awaitingSyncChat = new HashSet<>();
+    private final Set<UUID> activeCannonVictims = new HashSet<>();
     private File dataFile;
     private YamlConfiguration dataConfig;
-
     @Override
     public void onEnable() {
         stasisRodUuidKey = new NamespacedKey(this, "stasis_rod_uuid");
@@ -102,6 +102,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
     public void onDisable() {
         saveStasisData();
     }
+
     private ItemStack createStasisRod() {
         ItemStack rod = new ItemStack(Material.FISHING_ROD);
         ItemMeta meta = rod.getItemMeta();
@@ -152,7 +153,6 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
         }
         player.playSound(player.getLocation(), Sound.ENTITY_ITEM_BREAK, 1.0f, 1.0f);
     }
-
     @EventHandler(priority = EventPriority.HIGH)
     public void onRightClick(PlayerInteractEvent event) {
         if (event.getAction() != Action.RIGHT_CLICK_AIR && event.getAction() != Action.RIGHT_CLICK_BLOCK) {
@@ -219,7 +219,6 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             snapRod(event.getPlayer(), hand);
         }
     }
-        private final Set<UUID> activeCannonVictims = new HashSet<>();
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCannonArrowDamage(EntityDamageByEntityEvent event) {
@@ -244,7 +243,6 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             }
         }
     }
-
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onCannonArmorDamage(PlayerItemDamageEvent event) {
         Player player = event.getPlayer();
@@ -330,6 +328,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
                 Location spawn = land.clone().add(6.0, 22.0, 0.0);
                 Vector dir = land.toVector().subtract(spawn.toVector()).normalize();
                 Arrow arrow = center.getWorld().spawnArrow(spawn, dir, 36.0f, 0.0f);
+                arrow.setShooter(shooter);
                 arrow.setDamage(120.0);
                 arrow.setPierceLevel(4);
                 arrow.setCritical(true);
@@ -338,6 +337,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             });
         }, 20L + wave * 2L));
     }
+
     private void triggerCannonBreeze(Player shooter) {
         RayTraceResult hit = shooter.getWorld().rayTrace(shooter.getEyeLocation(), shooter.getEyeLocation().getDirection(), 150.0,
                 org.bukkit.FluidCollisionMode.NEVER, true, 0.5, e -> e != shooter);
@@ -380,6 +380,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
                 float instantSpeed = (float) Math.max(40.0, instantVel.length());
 
                 Arrow arrow = shooter.getWorld().spawnArrow(eye.clone().add(eye.getDirection().multiply(0.8)), instantVel.normalize(), instantSpeed, 0.0f);
+                arrow.setShooter(shooter);
                 arrow.setDamage(120.0);
                 arrow.setPierceLevel(4);
                 arrow.setCritical(true);
@@ -411,6 +412,34 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
         EnderPearl pearl = targetWorld.spawn(dest.clone().add(0.0, 0.35, 0.0), EnderPearl.class);
         pearl.setShooter(shooter);
         pearl.setVelocity(new Vector(0.0, -0.5, 0.0));
+    }
+
+    private void triggerUltraPearlCannon(Player shooter) {
+        World world = shooter.getWorld();
+        Location origin = new Location(world, 0.5, 200.0, 0.5);
+        int count = 150;
+        double goldenAngle = Math.PI * (3.0 - Math.sqrt(5.0));
+
+        IntStream.range(0, count).forEach(i -> {
+            double t = (i + 0.5) / count;
+            double yDir = -Math.sqrt(1.0 - t * t);
+            double r = Math.sqrt(Math.max(0.0, 1.0 - yDir * yDir));
+            double theta = i * goldenAngle;
+
+            Vector dir = new Vector(Math.cos(theta) * r, yDir, Math.sin(theta) * r).normalize();
+            double speed = 1.6 + (i % 5) * 0.14 + ThreadLocalRandom.current().nextDouble(0.0, 0.08);
+            long delay = ThreadLocalRandom.current().nextLong(0L, 5L);
+
+            Bukkit.getScheduler().runTaskLater(this, () -> {
+                if (!shooter.isOnline()) {
+                    return;
+                }
+                origin.getChunk().load(true);
+                EnderPearl pearl = world.spawn(origin, EnderPearl.class);
+                pearl.setShooter(shooter);
+                pearl.setVelocity(dir.multiply(speed));
+            }, delay);
+        });
     }
 
     private void trackBobber(FishHook hook, UUID rodId) {
@@ -507,6 +536,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             dataConfig.save(new File(getDataFolder(), "data.yml"));
         } catch (IOException ignored) { }
     }
+
     private void applyCoordSync(Player player, List<String> tokens) {
         ItemStack held = player.getInventory().getItemInMainHand();
         if (held.getType() != Material.FISHING_ROD || !held.hasItemMeta()
@@ -591,6 +621,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
             sender.sendMessage(Component.text("Players only.", NamedTextColor.RED));
             return true;
         }
+
         switch (cmd) {
             case "stasis" -> {
                 if (!player.hasPermission("stasisrod.use")) return true;
@@ -613,6 +644,10 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
                 if (!player.hasPermission("stasisrod.arrowmachinegun")) return true;
                 player.getInventory().addItem(createOneDurabilityRod("arrowmachinegun", player.getUniqueId()));
             }
+            case "ultrapc" -> {
+                if (!player.hasPermission("stasisrod.ultrapc")) return true;
+                triggerUltraPearlCannon(player);
+            }
             case "pearlcannon" -> {
                 if (!player.hasPermission("stasisrod.pearlcannon")) return true;
                 if (argList.size() != 3 && argList.size() != 4) {
@@ -624,8 +659,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
                     double y = Double.parseDouble(argList.get(1));
                     double z = Double.parseDouble(argList.get(2));
                     World targetW = resolveDimension(argList.size() == 4 ? argList.get(3) : null, player.getWorld());
-                    if (targetW == null) {
-                        player.sendMessage(Component.text("Unknown world/dimension.", NamedTextColor.RED));
+                                            player.sendMessage(Component.text("Unknown world/dimension.", NamedTextColor.RED));
                         return true;
                     }
                     ItemStack pearlRod = createOneDurabilityRod("pearlcannon", player.getUniqueId());
