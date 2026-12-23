@@ -658,7 +658,7 @@ public final class StasisRodPlugin extends JavaPlugin implements Listener {
                     double x = Double.parseDouble(argList.get(0));
                     double y = Double.parseDouble(argList.get(1));
                     double z = Double.parseDouble(argList.get(2));
-                    World targetW = resolveDimension(argList.size() == 4 ? argList.get(3) : null, player.getWorld());
+                    World targetW = resolveDimension(argList.size() == 4 ? argList.get(3) : null, player.getWorld()); if (targetW == null) {
                                             player.sendMessage(Component.text("Unknown world/dimension.", NamedTextColor.RED));
                         return true;
                     }
